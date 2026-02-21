@@ -1,0 +1,12 @@
+__pycache__
+*.pyc
+*.pyo
+venv/
+.env
+chroma_data/
+*.egg-info
+.git
+.gitignore
+test_*.py
+*.bat
+README.md

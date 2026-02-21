@@ -1,0 +1,37 @@
+
+    RAG（Retrieval Augmented Generation）是一种结合检索和生成的技术。
+    它通过检索相关文档来增强大语言模型的生成能力。
+    RAG的核心流程包括：文档分块、向量化、检索和生成。
+    
+    向量数据库用于存储文档的语义向量表示。
+    常见的向量数据库有Chroma、Qdrant、Pinecone等。
+    向量检索使用余弦相似度来衡量语义相关性。
+    
+    FastAPI是一个现代的Python Web框架。
+    它支持异步处理和自动API文档生成。
+    Celery是一个分布式任务队列系统。
+    
+    RAG（Retrieval Augmented Generation）是一种结合检索和生成的技术。
+    它通过检索相关文档来增强大语言模型的生成能力。
+    RAG的核心流程包括：文档分块、向量化、检索和生成。
+    
+    向量数据库用于存储文档的语义向量表示。
+    常见的向量数据库有Chroma、Qdrant、Pinecone等。
+    向量检索使用余弦相似度来衡量语义相关性。
+    
+    FastAPI是一个现代的Python Web框架。
+    它支持异步处理和自动API文档生成。
+    Celery是一个分布式任务队列系统。
+    
+    RAG（Retrieval Augmented Generation）是一种结合检索和生成的技术。
+    它通过检索相关文档来增强大语言模型的生成能力。
+    RAG的核心流程包括：文档分块、向量化、检索和生成。
+    
+    向量数据库用于存储文档的语义向量表示。
+    常见的向量数据库有Chroma、Qdrant、Pinecone等。
+    向量检索使用余弦相似度来衡量语义相关性。
+    
+    FastAPI是一个现代的Python Web框架。
+    它支持异步处理和自动API文档生成。
+    Celery是一个分布式任务队列系统。
+    

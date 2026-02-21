@@ -1,0 +1,172 @@
+# ==========================
+# Simple RAG - Docker Compose
+# ==========================
+# 使用: docker compose up -d
+# 前提: 本地已安装 Ollama 并拉取了模型
+# ==========================
+
+name: simple-rag
+
+services:
+  # ---- Redis ----
+  redis:
+    image: redis:7-alpine
+    container_name: simple-rag-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  # ---- Backend (FastAPI) ----
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: simple-rag-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - OLLAMA_HOST=http://host.docker.internal:11434
+      - EMBEDDING_MODEL=nomic-embed-text
+      - LLM_MODEL=qwen2.5:7b
+      - CHROMA_DATA_DIR=/app/chroma_data
+    volumes:
+      - chroma_data:/app/chroma_data
+    depends_on:
+      redis:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  # ---- Celery Worker ----
+  celery-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: simple-rag-celery
+    command: >
+      celery -A celery_app worker
+      --loglevel=info
+      --pool=solo
+      --without-mingle
+      --without-gossip
+      --without-heartbeat
+    environment:
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - OLLAMA_HOST=http://host.docker.internal:11434
+      - EMBEDDING_MODEL=nomic-embed-text
+      - LLM_MODEL=qwen2.5:7b
+      - CHROMA_DATA_DIR=/app/chroma_data
+    volumes:
+      - chroma_data:/app/chroma_data
+    depends_on:
+      redis:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  # ---- Frontend (Nginx) ----
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: simple-rag-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  # ============================================================
+  # Simple RAG LC 版（LangChain + LangSmith）端口 3001 / 8001
+  # ============================================================
+
+  # ---- LC Backend (FastAPI :8001) ----
+  backend-lc:
+    build:
+      context: ./backend-lc
+      dockerfile: Dockerfile
+    container_name: simple-rag-lc-backend
+    ports:
+      - "8001:8001"
+    environment:
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - OLLAMA_HOST=http://host.docker.internal:11434
+      - EMBEDDING_MODEL=nomic-embed-text
+      - LLM_MODEL=qwen2.5:7b
+      - CHROMA_DATA_DIR=/app/chroma_data_lc
+      - CHROMA_COLLECTION=documents_lc
+    env_file:
+      - ./backend-lc/.env.example   # 生产环境请复制为 .env 并填入真实 Key
+    volumes:
+      - chroma_data_lc:/app/chroma_data_lc
+    depends_on:
+      redis:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  # ---- LC Celery Worker ----
+  celery-lc:
+    build:
+      context: ./backend-lc
+      dockerfile: Dockerfile
+    container_name: simple-rag-lc-celery
+    command: >
+      celery -A celery_app worker
+      --loglevel=info
+      --pool=solo
+      --without-mingle
+      --without-gossip
+      --without-heartbeat
+    environment:
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - OLLAMA_HOST=http://host.docker.internal:11434
+      - EMBEDDING_MODEL=nomic-embed-text
+      - LLM_MODEL=qwen2.5:7b
+      - CHROMA_DATA_DIR=/app/chroma_data_lc
+      - CHROMA_COLLECTION=documents_lc
+    env_file:
+      - ./backend-lc/.env.example
+    volumes:
+      - chroma_data_lc:/app/chroma_data_lc
+    depends_on:
+      redis:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  # ---- LC Frontend (Nginx :3001) ----
+  frontend-lc:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: simple-rag-lc-frontend
+    # 覆盖镜像中默认的 nginx.conf → 代理到 backend-lc:8001
+    volumes:
+      - ./frontend/nginx-lc.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "3001:80"
+    depends_on:
+      - backend-lc
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+  chroma_data:
+  chroma_data_lc:

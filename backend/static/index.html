@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple RAG - 知识库问答系统</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 40px;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            font-size: 1.1rem;
+            opacity: 0.9;
+        }
+
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            margin-bottom: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+
+        .card h2 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 1.5rem;
+        }
+
+        .upload-area {
+            border: 2px dashed #667eea;
+            border-radius: 8px;
+            padding: 40px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .upload-area:hover {
+            background: #f8f9ff;
+            border-color: #764ba2;
+        }
+
+        .upload-area.dragging {
+            background: #f0f4ff;
+            border-color: #667eea;
+        }
+
+        .file-input {
+            display: none;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 6px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .progress-area {
+            margin-top: 20px;
+            display: none;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 30px;
+            background: #f0f0f0;
+            border-radius: 15px;
+            overflow: hidden;
+            margin-bottom: 10px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            transition: width 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 0.9rem;
+            font-weight: bold;
+            min-width: 30px; /* 最小宽度，确保至少能看到 */
+        }
+
+        .progress-text {
+            color: #666;
+            font-size: 0.9rem;
+        }
+
+        .search-box {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .search-input {
+            flex: 1;
+            padding: 12px 20px;
+            border: 2px solid #e0e0e0;
+            border-radius: 6px;
+            font-size: 1rem;
+            transition: border-color 0.3s;
+        }
+
+        .search-input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .results-area {
+            margin-top: 20px;
+        }
+
+        .result-item {
+            background: #f8f9ff;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            border-left: 4px solid #667eea;
+        }
+
+        .result-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .result-filename {
+            color: #667eea;
+            font-weight: bold;
+        }
+
+        .result-similarity {
+            background: #667eea;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 0.85rem;
+        }
+
+        .result-text {
+            color: #444;
+            line-height: 1.6;
+        }
+
+        .empty-state {
+            text-align: center;
+            color: #999;
+            padding: 40px;
+        }
+
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 0.85rem;
+            font-weight: bold;
+        }
+
+        .status-success {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .status-processing {
+            background: #fff3cd;
+            color: #856404;
+        }
+
+        .status-error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🚀 Simple RAG</h1>
+            <p>基于向量检索的智能知识库问答系统</p>
+        </div>
+
+        <!-- 上传文档区域 -->
+        <div class="card">
+            <h2>📁 上传文档</h2>
+            <div class="upload-area" id="uploadArea">
+                <p style="font-size: 3rem; margin-bottom: 10px;">📄</p>
+                <p style="color: #666; margin-bottom: 10px;">点击或拖拽文件到此处上传</p>
+                <p style="color: #999; font-size: 0.9rem;">支持 .txt 和 .md 格式</p>
+                <input type="file" class="file-input" id="fileInput" accept=".txt,.md">
+            </div>
+
+            <div class="progress-area" id="progressArea">
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progressFill">0%</div>
+                </div>
+                <p class="progress-text" id="progressText">准备中...</p>
+            </div>
+        </div>
+
+        <!-- 搜索查询区域 -->
+        <div class="card">
+            <h2>🔍 搜索查询</h2>
+            <div class="search-box">
+                <input 
+                    type="text" 
+                    class="search-input" 
+                    id="searchInput" 
+                    placeholder="输入问题进行搜索..."
+                    disabled
+                >
+                <button class="btn" id="searchBtn" disabled>搜索</button>
+            </div>
+            
+            <div style="margin-top: 10px; display: flex; align-items: center; gap: 10px;">
+                <label style="display: flex; align-items: center; gap: 5px; cursor: pointer;">
+                    <input type="checkbox" id="generateCheckbox" style="cursor: pointer;">
+                    <span>🤖 使用AI生成答案</span>
+                </label>
+                <select id="modelSelect" style="padding: 6px 10px; border-radius: 4px; border: 1px solid #ddd;">
+                    <option value="qwen2.5:7b">Qwen 2.5 (7B)</option>
+                    <option value="qwen2.5:14b">Qwen 2.5 (14B)</option>
+                    <option value="llama3.2">Llama 3.2</option>
+                    <option value="deepseek-r1:7b">DeepSeek R1 (7B)</option>
+                </select>
+            </div>
+
+            <!-- AI 答案区域 -->
+            <div id="answerArea" style="display: none; margin-top: 20px; padding: 20px; background: #f0f9ff; border-left: 4px solid #0ea5e9; border-radius: 8px;">
+                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
+                    <span style="font-size: 1.2rem;">🤖</span>
+                    <strong style="color: #0369a1;">AI 回答</strong>
+                    <span id="answerModel" style="font-size: 0.85rem; color: #666;"></span>
+                </div>
+                <div id="answerText" style="color: #333; line-height: 1.8; white-space: pre-wrap;"></div>
+            </div>
+
+            <div class="results-area" id="resultsArea">
+                <div class="empty-state">
+                    请先上传文档，然后输入问题进行搜索
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:8000';
+        let currentTaskId = null;
+        let hasDocuments = false;
+
+        // DOM元素
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const progressArea = document.getElementById('progressArea');
+        const progressFill = document.getElementById('progressFill');
+        const progressText = document.getElementById('progressText');
+        const searchInput = document.getElementById('searchInput');
+        const searchBtn = document.getElementById('searchBtn');
+        const resultsArea = document.getElementById('resultsArea');
+        const generateCheckbox = document.getElementById('generateCheckbox');
+        const modelSelect = document.getElementById('modelSelect');
+        const answerArea = document.getElementById('answerArea');
+        const answerText = document.getElementById('answerText');
+        const answerModel = document.getElementById('answerModel');
+
+        // 上传区域点击
+        uploadArea.addEventListener('click', () => {
+            fileInput.click();
+        });
+
+        // 文件选择
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                uploadFile(file);
+            }
+            // 重置input，允许重复上传同一文件
+            fileInput.value = '';
+        });
+
+        // 拖拽功能
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragging');
+        });
+
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragging');
+        });
+
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragging');
+            const file = e.dataTransfer.files[0];
+            if (file) {
+                // 验证文件格式
+                const ext = file.name.toLowerCase().split('.').pop();
+                if (ext === 'txt' || ext === 'md') {
+                    uploadFile(file);
+                } else {
+                    alert('只支持 .txt 和 .md 格式的文件');
+                }
+            }
+        });
+
+        // 上传文件
+        async function uploadFile(file) {
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                progressArea.style.display = 'block';
+                updateProgress(5, '上传中...');
+
+                const response = await fetch(`${API_BASE}/documents`, {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+                    updateProgress(10, '任务已提交，等待处理...');
+                    currentTaskId = result.task_id;
+                    
+                    // 稍微延迟后再开始轮询
+                    setTimeout(() => {
+                        pollTaskStatus(result.task_id);
+                    }, 500);
+                } else {
+                    updateProgress(0, `上传失败: ${result.detail}`, true);
+                }
+            } catch (error) {
+                updateProgress(0, `上传失败: ${error.message}`, true);
+            }
+        }
+
+        // 轮询任务状态
+        async function pollTaskStatus(taskId) {
+            let pollCount = 0;
+            const maxPolls = 120; // 最多轮询2分钟
+            
+            const interval = setInterval(async () => {
+                pollCount++;
+                
+                if (pollCount > maxPolls) {
+                    clearInterval(interval);
+                    updateProgress(0, '❌ 任务超时', true);
+                    return;
+                }
+                
+                try {
+                    const response = await fetch(`${API_BASE}/task/${taskId}`);
+                    const result = await response.json();
+
+                    console.log('任务状态:', result); // 调试日志
+
+                    if (result.state === 'PENDING') {
+                        updateProgress(5, '⏳ 任务等待中...');
+                    } else if (result.state === 'PROCESSING') {
+                        const progress = result.progress || 0;
+                        const step = result.step || '处理中...';
+                        updateProgress(progress, `⚙️ ${step}`);
+                    } else if (result.state === 'SUCCESS') {
+                        clearInterval(interval);
+                        updateProgress(100, '✅ 处理完成！');
+                        hasDocuments = true;
+                        enableSearch();
+                        
+                        setTimeout(() => {
+                            progressArea.style.display = 'none';
+                        }, 2000);
+                    } else if (result.state === 'FAILURE') {
+                        clearInterval(interval);
+                        updateProgress(0, `❌ 处理失败: ${result.error || '未知错误'}`, true);
+                    }
+                } catch (error) {
+                    console.error('轮询错误:', error);
+                    clearInterval(interval);
+                    updateProgress(0, `❌ 查询状态失败: ${error.message}`, true);
+                }
+            }, 1000);
+        }
+
+        // 更新进度
+        function updateProgress(percent, text, isError = false) {
+            percent = Math.max(0, Math.min(100, percent)); // 限制在0-100
+            progressFill.style.width = `${percent}%`;
+            progressFill.textContent = `${Math.round(percent)}%`;
+            progressText.textContent = text;
+            
+            if (isError) {
+                progressFill.style.background = '#dc3545';
+                progressText.style.color = '#dc3545';
+            } else {
+                progressFill.style.background = 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';
+                progressText.style.color = '#666';
+            }
+            
+            console.log('更新进度:', percent, text); // 调试日志
+        }
+
+        // 启用搜索
+        function enableSearch() {
+            searchInput.disabled = false;
+            searchBtn.disabled = false;
+        }
+
+        // 搜索功能
+        searchBtn.addEventListener('click', performSearch);
+        searchInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                performSearch();
+            }
+        });
+
+        async function performSearch() {
+            const query = searchInput.value.trim();
+            
+            if (!query) {
+                alert('请输入搜索内容');
+                return;
+            }
+
+            const generate = generateCheckbox.checked;
+            const model = modelSelect.value;
+
+            searchBtn.disabled = true;
+            searchBtn.innerHTML = generate ? '🤖 AI思考中...' : '<span class="loading"></span>';
+            
+            // 隐藏上次的答案
+            answerArea.style.display = 'none';
+
+            try {
+                const url = `${API_BASE}/search?query=${encodeURIComponent(query)}&top_k=5&generate=${generate}&model=${encodeURIComponent(model)}`;
+                const response = await fetch(url);
+                const result = await response.json();
+
+                if (response.ok) {
+                    // 显示AI答案
+                    if (generate && result.answer) {
+                        answerArea.style.display = 'block';
+                        answerText.textContent = result.answer;
+                        answerModel.textContent = `(${result.model || model})`;
+                        
+                        if (result.generation_error) {
+                            answerText.textContent = `⚠️ ${result.answer}`;
+                            answerArea.style.background = '#fef2f2';
+                            answerArea.style.borderColor = '#ef4444';
+                        } else {
+                            answerArea.style.background = '#f0f9ff';
+                            answerArea.style.borderColor = '#0ea5e9';
+                        }
+                    }
+                    
+                    // 显示检索结果
+                    displayResults(result);
+                } else {
+                    resultsArea.innerHTML = `<div class="empty-state" style="color: #dc3545;">搜索失败: ${result.detail}</div>`;
+                }
+            } catch (error) {
+                resultsArea.innerHTML = `<div class="empty-state" style="color: #dc3545;">搜索失败: ${error.message}</div>`;
+            } finally {
+                searchBtn.disabled = false;
+                searchBtn.textContent = '搜索';
+            }
+        }
+
+        // 显示搜索结果
+        function displayResults(data) {
+            if (!data.results || data.results.length === 0) {
+                resultsArea.innerHTML = '<div class="empty-state">未找到相关内容</div>';
+                return;
+            }
+
+            let html = `<h3 style="color: #333; margin-bottom: 15px; font-size: 1.1rem;">📚 相关文档片段 (${data.result_count} 条)</h3>`;
+
+            data.results.forEach((item, index) => {
+                const similarity = (item.similarity * 100).toFixed(1);
+                html += `
+                    <div class="result-item">
+                        <div class="result-header">
+                            <span class="result-filename">📄 ${item.filename} (片段 ${item.chunk_index + 1})</span>
+                            <span class="result-similarity">${similarity}% 匹配</span>
+                        </div>
+                        <div class="result-text">${item.text}</div>
+                    </div>
+                `;
+            });
+
+            resultsArea.innerHTML = html;
+        }
+    </script>
+</body>
+</html>
